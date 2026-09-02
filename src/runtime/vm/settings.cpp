@@ -32,6 +32,9 @@ static const metadata::RtAotModulesData* g_aot_modules_data = nullptr;
 
 static gc::GCMode g_gc_mode = gc::GCMode::ENABLED;
 
+static bool g_native_console_write_line_enabled = false;
+static bool g_native_console_write_line_consumed = false;
+
 static utils::Utf8StringBuilder g_debugger_log_buffer;
 
 static void default_debugger_log_function(int32_t level, const uint16_t* category, size_t category_len, const uint16_t* message, size_t message_len)
@@ -222,6 +225,18 @@ void Settings::set_gc_mode(gc::GCMode mode)
 gc::GCMode Settings::get_gc_mode()
 {
     return g_gc_mode;
+}
+
+void Settings::set_native_console_write_line_enabled(bool enabled)
+{
+    assert(!g_native_console_write_line_consumed || g_native_console_write_line_enabled == enabled);
+    g_native_console_write_line_enabled = enabled;
+}
+
+bool Settings::get_native_console_write_line_enabled()
+{
+    g_native_console_write_line_consumed = true;
+    return g_native_console_write_line_enabled;
 }
 } // namespace vm
 } // namespace leanclr

@@ -6,7 +6,9 @@
 #include "vm/rt_array.h"
 #include "vm/rt_string.h"
 #include "platform/bcrypt.h"
+#include "platform/nls_invariant.h"
 #include "platform/rt_io_error_internal.h"
+#include "platform/win32_error.h"
 #include "utils/string_builder.h"
 #include "utils/string_util.h"
 #include "vmutils/safehandle.h"
@@ -194,6 +196,14 @@ static intptr_t extract_safe_handle_raw_handle(vm::RtObject* safe_handle_obj)
 
 #ifndef LEANCLR_PLATFORM_WIN
 static int32_t s_last_win32_error = 0;
+
+static void set_last_win32_error_if_any(int32_t error)
+{
+    if (error != 0)
+    {
+        s_last_win32_error = error;
+    }
+}
 #endif
 
 int32_t RtSys::get_last_win32_error()
@@ -225,11 +235,38 @@ uint32_t RtSys::get_environment_variable(const Utf16Char* variable_name, Utf16Ch
     return static_cast<uint32_t>(::GetEnvironmentVariableW(reinterpret_cast<LPCWSTR>(variable_name), reinterpret_cast<LPWSTR>(value),
                                                           static_cast<DWORD>(value_length)));
 #else
-    (void)variable_name;
-    (void)value;
-    (void)value_length;
-    s_last_win32_error = 203; // ERROR_ENVVAR_NOT_FOUND
-    return 0;
+    if (variable_name == nullptr)
+    {
+        s_last_win32_error = win32_error::kErrorInvalidParameter;
+        return 0;
+    }
+
+    utils::Utf8StringBuilder name;
+    name.append_utf16_str(variable_name, static_cast<size_t>(utils::StringUtil::get_utf16chars_length(variable_name)));
+
+    const char* found = ::getenv(name.get_const_chars());
+    if (found == nullptr)
+    {
+        s_last_win32_error = win32_error::kErrorEnvvarNotFound;
+        return 0;
+    }
+
+    utils::Utf16StringBuilder found_utf16;
+    found_utf16.append_utf8_str(found);
+    const size_t found_length = found_utf16.length();
+    s_last_win32_error = win32_error::kErrorSuccess;
+
+    if (value == nullptr || static_cast<size_t>(value_length) <= found_length)
+    {
+        return static_cast<uint32_t>(found_length + 1);
+    }
+
+    if (found_length > 0)
+    {
+        std::memcpy(value, found_utf16.get_const_chars(), found_length * sizeof(Utf16Char));
+    }
+    value[found_length] = 0;
+    return static_cast<uint32_t>(found_length);
 #endif
 }
 
@@ -245,7 +282,7 @@ int32_t RtSys::set_environment_variable(const Utf16Char* variable_name, const Ut
 #else
     if (variable_name == nullptr)
     {
-        s_last_win32_error = 87; // ERROR_INVALID_PARAMETER
+        s_last_win32_error = win32_error::kErrorInvalidParameter;
         return 0;
     }
 
@@ -469,16 +506,14 @@ int32_t RtSys::lc_map_string_ex(const Utf16Char* locale_name, uint32_t map_flags
                                                static_cast<LPARAM>(sort_handle)));
 #else
     (void)locale_name;
-    (void)map_flags;
-    (void)source;
-    (void)source_length;
-    (void)destination;
-    (void)destination_length;
     (void)version_information;
     (void)reserved;
     (void)sort_handle;
-    s_last_win32_error = 120; // ERROR_CALL_NOT_IMPLEMENTED
-    return 0;
+
+    int32_t error = 0;
+    const int32_t result = nls::win32::lc_map_string(map_flags, source, source_length, destination, destination_length, &error);
+    set_last_win32_error_if_any(error);
+    return result;
 #endif
 }
 
@@ -495,17 +530,14 @@ int32_t RtSys::find_nls_string_ex(const Utf16Char* locale_name, uint32_t find_fl
                                                  static_cast<LPARAM>(sort_handle)));
 #else
     (void)locale_name;
-    (void)find_flags;
-    (void)source;
-    (void)source_length;
-    (void)value;
-    (void)value_length;
-    (void)found_length;
     (void)version_information;
     (void)reserved;
     (void)sort_handle;
-    s_last_win32_error = 120; // ERROR_CALL_NOT_IMPLEMENTED
-    return -1;
+
+    int32_t error = 0;
+    const int32_t result = nls::win32::find_nls_string(find_flags, source, source_length, value, value_length, found_length, &error);
+    set_last_win32_error_if_any(error);
+    return result;
 #endif
 }
 
@@ -518,14 +550,10 @@ int32_t RtSys::find_string_ordinal(uint32_t find_flags, const Utf16Char* source,
                                                    reinterpret_cast<LPCWCH>(value), value_length,
                                                    ignore_case != 0 ? TRUE : FALSE));
 #else
-    (void)find_flags;
-    (void)source;
-    (void)source_length;
-    (void)value;
-    (void)value_length;
-    (void)ignore_case;
-    s_last_win32_error = 120; // ERROR_CALL_NOT_IMPLEMENTED
-    return -1;
+    int32_t error = 0;
+    const int32_t result = nls::win32::find_string_ordinal(find_flags, source, source_length, value, value_length, ignore_case != 0, &error);
+    set_last_win32_error_if_any(error);
+    return result;
 #endif
 }
 
@@ -541,16 +569,14 @@ int32_t RtSys::compare_string_ex(const Utf16Char* locale_name, uint32_t compare_
                                                  static_cast<LPARAM>(sort_handle)));
 #else
     (void)locale_name;
-    (void)compare_flags;
-    (void)string1;
-    (void)string1_length;
-    (void)string2;
-    (void)string2_length;
     (void)version_information;
     (void)reserved;
     (void)sort_handle;
-    s_last_win32_error = 120; // ERROR_CALL_NOT_IMPLEMENTED
-    return 0;
+
+    int32_t error = 0;
+    const int32_t result = nls::win32::compare_string(compare_flags, string1, string1_length, string2, string2_length, &error);
+    set_last_win32_error_if_any(error);
+    return result;
 #endif
 }
 
@@ -1030,6 +1056,21 @@ int32_t RtSys::convert_error_platform_to_pal(int32_t error)
 #endif
 }
 
+#ifdef LEANCLR_PLATFORM_POSIX
+namespace
+{
+inline const char* strerror_r_normalize(int rc, char* buf)
+{
+    return (rc == 0 || rc == ERANGE) ? buf : nullptr;
+}
+
+inline const char* strerror_r_normalize(char* ret, char* /*buf*/)
+{
+    return ret;
+}
+} // namespace
+#endif
+
 uint8_t* RtSys::str_error_r(int32_t error, uint8_t* buffer, int32_t buffer_size)
 {
 #ifdef LEANCLR_PLATFORM_POSIX
@@ -1037,13 +1078,7 @@ uint8_t* RtSys::str_error_r(int32_t error, uint8_t* buffer, int32_t buffer_size)
         return nullptr;
 
     char* out = reinterpret_cast<char*>(buffer);
-#if defined(__GLIBC__) && !defined(_GNU_SOURCE)
-    int rc = ::strerror_r(error, out, static_cast<size_t>(buffer_size));
-    if (rc != 0)
-        return nullptr;
-    return buffer;
-#elif defined(__GLIBC__)
-    char* msg = ::strerror_r(error, out, static_cast<size_t>(buffer_size));
+    const char* msg = strerror_r_normalize(::strerror_r(error, out, static_cast<size_t>(buffer_size)), out);
     if (msg == nullptr)
         return nullptr;
     if (msg != out)
@@ -1051,12 +1086,6 @@ uint8_t* RtSys::str_error_r(int32_t error, uint8_t* buffer, int32_t buffer_size)
         std::snprintf(out, static_cast<size_t>(buffer_size), "%s", msg);
     }
     return buffer;
-#else
-    int rc = ::strerror_r(error, out, static_cast<size_t>(buffer_size));
-    if (rc != 0)
-        return nullptr;
-    return buffer;
-#endif
 #else
     (void)error;
     (void)buffer;

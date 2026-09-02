@@ -72,6 +72,7 @@
 #include "leanclr_profile.h"
 #include "utils/string_builder.h"
 #include "vm/rt_string.h"
+#include "vm/settings.h"
 
 #include <chrono>
 
@@ -216,7 +217,10 @@ void InternalCallStubs::get_internal_call_entries(utils::Vector<vm::InternalCall
     Append(entries, SystemIOPath::get_internal_call_entries());
     Append(entries, SystemTextEncodingHelper::get_internal_call_entries());
     Append(entries, LeanCLRProfile::get_internal_call_entries());
-    entries.push_back({"System.Console::WriteLine(System.String)", nullptr, console_write_line_string_invoker});
+    if (vm::Settings::get_native_console_write_line_enabled())
+    {
+        entries.push_back({"System.Console::WriteLine(System.String)", nullptr, console_write_line_string_invoker});
+    }
     entries.push_back({"ManagedNet10.Benchmarks.BenchHostNative::GetTimestamp()", (vm::InternalCallFunction)&bench_host_get_timestamp,
                        bench_host_get_timestamp_invoker});
     entries.push_back({"ManagedNet10.Benchmarks.BenchHostNative::WriteBenchmark(System.String,System.Int32,System.Int64,System.Int64)",

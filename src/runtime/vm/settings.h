@@ -66,6 +66,9 @@ class Settings
 
     static void set_gc_mode(gc::GCMode mode);
     static gc::GCMode get_gc_mode();
+
+    static void set_native_console_write_line_enabled(bool enabled);
+    static bool get_native_console_write_line_enabled();
 };
 } // namespace vm
 } // namespace leanclr

@@ -18,6 +18,7 @@
 | NKG/Odin 全量 AOT workload | `powershell -ExecutionPolicy Bypass -File scripts\dotnet10\nkg-aot-smoke.ps1 -Configuration Release` |
 | LeanAOT net10 native smoke | `powershell -ExecutionPolicy Bypass -File scripts\dotnet10\aot-smoke.ps1 -Configuration Release -NativeRun` |
 | Runtime API 签名 gate | `python src\generator\check_runtime_api_signatures.py --profile coreclr-net10 --repo-root .` |
+| NLS invariant smoke | `powershell -ExecutionPolicy Bypass -File scripts\dotnet10\nls-invariant-smoke.ps1 -Configuration Release` |
 
 ## Host Bridge
 
@@ -42,6 +43,10 @@ foreach ($s in $scenarios) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 ```
+
+## NLS Invariant
+
+`scripts\dotnet10\nls-invariant-smoke.ps1` 验收 `platform/nls_invariant.h` 的 invariant/ordinal 排序原语与 Win32 NLS 模拟层。在 Windows 上以真实 `FindNLSStringEx` / `FindStringOrdinal` / `CompareStringEx` / `LCMapStringEx` 作为差分基准，其他平台退化为属性断言。
 
 ## 口径
 
